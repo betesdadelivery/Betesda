@@ -32,6 +32,7 @@ let n=Math.max(0,...ids.map(i=>d[i].num||0));for(const id of [...ids].reverse())
 if(vistos&&ids.length&&ids[0]>maior)apita();vistos=true;if(ids.length&&ids[0]>maior)maior=ids[0];$("lista").textContent="";
 resumo(Object.values(d));
 for(const id of ids.slice(0,30)){const p=d[id],a=el("article","",$("lista"));a.style.userSelect="none";a.onclick=ev=>conta(id,a,ev);el("h2","Pedido nº "+p.num,a).style.margin="0 0 4px";el("small",new Date(p.hora).toLocaleString("pt-BR"),a);if(p.nome)el("p","👤 "+p.nome,a);el("p","📍 "+p.rua,a);el("p","🍔 "+p.itens+(p.obs?"\nObs: "+p.obs:""),a);el("p","💰 "+p.pag+" · "+p.total,a);
+if(p.avaliacao>=1&&p.avaliacao<=5)el("p","Avaliação: "+"★".repeat(p.avaliacao)+"☆".repeat(5-p.avaliacao),a);
 if(p.pag=="Pix"){const b=el("button","Ver comprovante",a),box=el("div","",a);if(abertos[id])mostra(abertos[id],box);b.onclick=async()=>{try{abertos[id]=await comprovante(id);mostra(abertos[id],box)}catch(e){box.textContent="Não foi possível abrir."}}}
 if(cancelar[id])botaoCancelar(id,a)}
 $("st").textContent=ids.length?"":"Nenhum pedido ainda."}catch(e){$("st").textContent="Sem conexão ou sem permissão. Tentando de novo…"}

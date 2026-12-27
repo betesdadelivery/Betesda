@@ -1,0 +1,49 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pedidos Betesda</title>
+<style>:root{color-scheme:light dark}body{font:18px system-ui,sans-serif;max-width:520px;margin:auto;padding:16px}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0}article{border:2px solid #e8590c;border-radius:14px;padding:14px;margin:12px 0}p{white-space:pre-line;margin:6px 0}img{max-width:100%}</style></head><body>
+<h1>Pedidos (numerados)</h1>
+<div id="login"><input id="em" type="email" placeholder="Seu e-mail"><input id="se" type="password" placeholder="Senha"><button id="entrar">Entrar</button></div>
+<button id="loja" hidden></button>
+<p id="st"></p><main id="lista"></main>
+<footer id="hoje"></footer>
+<script>
+const DB="https://betesda-delivery-default-rtdb.firebaseio.com";      // o mesmo endereço do app
+const KEY="AIzaSyCU799QbqDMq-e-bA4Y03tbvxDg_agHBRg";     // chave de API da Web (configurações do projeto no Firebase)
+const $=i=>document.getElementById(i);
+let token="",validade=0,ref="",vistos=null,som;
+try{ref=localStorage.getItem("ref")||""}catch(e){}
+async function post(url,body){const r=await fetch(url+"?key="+KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(!r.ok){const x=await r.json().catch(()=>({}));throw (x.error&&x.error.message)||r.status}return r.json()}
+function guarda(t,f,s){token=t;ref=f;validade=Date.now()+(s-60)*1000;try{localStorage.setItem("ref",f)}catch(e){}}
+async function renova(){if(Date.now()<validade)return;const d=await post("https://securetoken.googleapis.com/v1/token",{grant_type:"refresh_token",refresh_token:ref});guarda(d.id_token,d.refresh_token,d.expires_in)}
+const el=(tag,txt,pai)=>{const e=document.createElement(tag);e.textContent=txt;pai.appendChild(e);return e};
+const valor=t=>Number(String(t).replace(/[^0-9,]/g,"").replace(",","."))||0;
+const FAIXAS={"Dentro da cidade":2,"Bairros":7,"Chácaras":3};
+const taxaDe=p=>{if(typeof p.taxa=="number")return p.taxa;const z=Object.keys(FAIXAS).find(z=>String(p.rua).includes("("+z+")"));return z?FAIXAS[z]:5};
+function resumo(lista){const dia=new Date().toDateString(),h=lista.filter(p=>new Date(p.hora).toDateString()==dia),moto=h.reduce((s,p)=>s+taxaDe(p),0),loja=h.reduce((s,p)=>s+valor(p.total),0)-moto,R=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const b=$("hoje");b.textContent="";const a=el("article","",b);el("h2","Resumo de hoje ("+h.length+" pedidos)",a);el("p","🛵 Motoboy (taxas): "+R(moto),a);el("p","🏪 Total de hoje (sem as taxas): "+R(loja),a)}
+const abertos={},toques={},cancelar={};let maior="";
+function botaoCancelar(id,a){const b=el("button","Cancelar este pedido (por erro)",a);b.style.cssText="background:#c92a2a;color:#fff;border:0;border-radius:8px";b.onclick=async()=>{b.disabled=true;try{await renova();const r=await fetch(`${DB}/pedidos/${id}.json?auth=${token}`,{method:"DELETE"});if(!r.ok)throw r.status;delete cancelar[id];a.remove();$("hoje").textContent=""}catch(e){b.disabled=false;b.textContent="Não foi possível cancelar. Toque para tentar de novo."}}}
+function conta(id,a,ev){if(cancelar[id]||ev.target.closest("button,a"))return;const t=toques[id],agora=Date.now();toques[id]={n:t&&agora-t.h<2000?t.n+1:1,h:agora};if(toques[id].n>=5){cancelar[id]=true;botaoCancelar(id,a)}}
+async function comprovante(id){const r=await fetch(`${DB}/comprovantes/${id}.json?auth=${token}`);const d=await r.json();if(!r.ok||!/^data:(image\/|application\/pdf)/.test(d))throw 0;return d}
+function mostra(d,box){box.textContent="";if(d.startsWith("data:image/"))el("img","",box).src=d;else{const a=el("a","Baixar comprovante (PDF)",box);a.href=d;a.download="comprovante.pdf"}}
+function apita(){try{const o=som.createOscillator();o.connect(som.destination);o.frequency.value=880;o.start();o.stop(som.currentTime+.6)}catch(e){}}
+async function busca(){try{await renova();const r=await fetch(`${DB}/pedidos.json?orderBy="$key"&limitToLast=300&auth=${token}`);if(!r.ok)throw 0;const d=await r.json()||{};const ids=Object.keys(d).sort().reverse();
+let n=Math.max(0,...ids.map(i=>d[i].num||0));for(const id of [...ids].reverse())if(!d[id].num){d[id].num=++n;const g=await fetch(`${DB}/pedidos/${id}/num.json?auth=${token}`,{method:"PUT",body:String(n)});if(!g.ok)throw 0}
+
+if(vistos&&ids.length&&ids[0]>maior)apita();vistos=true;if(ids.length&&ids[0]>maior)maior=ids[0];$("lista").textContent="";
+resumo(Object.values(d));
+for(const id of ids.slice(0,30)){const p=d[id],a=el("article","",$("lista"));a.style.userSelect="none";a.onclick=ev=>conta(id,a,ev);el("h2","Pedido nº "+p.num,a).style.margin="0 0 4px";el("small",new Date(p.hora).toLocaleString("pt-BR"),a);if(p.nome)el("p","👤 "+p.nome,a);el("p","📍 "+p.rua,a);el("p","🍔 "+p.itens+(p.obs?"\nObs: "+p.obs:""),a);el("p","💰 "+p.pag+" · "+p.total,a);
+if(p.avaliacao>=1&&p.avaliacao<=5)el("p","Avaliação: "+"★".repeat(p.avaliacao)+"☆".repeat(5-p.avaliacao),a);
+if(p.pag=="Pix"){const b=el("button","Ver comprovante",a),box=el("div","",a);if(abertos[id])mostra(abertos[id],box);b.onclick=async()=>{try{abertos[id]=await comprovante(id);mostra(abertos[id],box)}catch(e){box.textContent="Não foi possível abrir."}}}
+if(cancelar[id])botaoCancelar(id,a)}
+$("st").textContent=ids.length?"":"Nenhum pedido ainda."}catch(e){$("st").textContent="Sem conexão ou sem permissão. Tentando de novo…"}
+setTimeout(busca,10000)}
+let online=true;
+function pinta(){const b=$("loja");b.hidden=false;b.textContent=online?"🟢 Loja ONLINE (toque para ficar offline)":"🔴 Loja OFFLINE (toque para ficar online)"}
+async function leLoja(){try{const r=await fetch(DB+"/loja.json",{cache:"no-store"});if(r.ok){online=(await r.json())!="offline";pinta()}}catch(e){}}
+$("loja").onclick=async()=>{try{await renova();const r=await fetch(`${DB}/loja.json?auth=${token}`,{method:"PUT",body:JSON.stringify(online?"offline":"online")});if(!r.ok)throw 0;online=!online;pinta()}catch(e){$("loja").textContent="Não foi possível mudar. Confira as Regras do Firebase."}};
+function abre(){leLoja();$("login").hidden=true;$("st").textContent="Carregando…";busca()}
+$("entrar").onclick=async()=>{if(!DB||!KEY){$("st").textContent="Falta configurar o Firebase no arquivo.";return}try{som=new AudioContext()}catch(e){}
+try{const d=await post("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword",{email:$("em").value,password:$("se").value,returnSecureToken:true});guarda(d.idToken,d.refreshToken,d.expiresIn);abre()}catch(e){$("st").textContent="Não foi possível entrar. (erro: "+((e&&e.message)||e)+")"}};
+document.addEventListener("click",()=>{try{som=som||new AudioContext();som.resume()}catch(e){}});
+if(ref&&DB&&KEY)abre();
+</script></body></html>

@@ -34,6 +34,8 @@ input,select,textarea{width:100%;font:16px Nunito,system-ui;padding:13px;margin:
 <section id="co">
 <p><button id="back">Voltar ao cardápio</button></p>
 <h2>Sua sacola</h2><div id="cart"></div>
+<label style="display:block;margin-top:8px">Trocar pão do dog<select id="tdog"><option value="0">Não quero</option><option value="1">Pão de hambúrguer (+R$ 3,00)</option><option value="2">2x Pão de hambúrguer (+R$ 6,00)</option><option value="3">3x Pão de hambúrguer (+R$ 9,00)</option><option value="4">4x Pão de hambúrguer (+R$ 12,00)</option><option value="5">5x Pão de hambúrguer (+R$ 15,00)</option></select></label>
+<label style="display:block;margin-top:8px">Trocar pão do lanche<select id="thamb"><option value="0">Não quero</option><option value="1">Pão de dog (+R$ 3,00)</option><option value="2">2x Pão de dog (+R$ 6,00)</option><option value="3">3x Pão de dog (+R$ 9,00)</option><option value="4">4x Pão de dog (+R$ 12,00)</option><option value="5">5x Pão de dog (+R$ 15,00)</option></select></label>
 <input id="nome" placeholder="Seu nome">
 <select id="zona" aria-label="Onde entregar"><option value="">Onde é a entrega?</option><option value="Dentro da cidade">Dentro da cidade (R$ 2,00)</option><option value="Bairros">Bairros (R$ 7,00)</option><option value="Chácaras">Chácaras (R$ 3,00)</option></select>
 <input id="end" placeholder="Nome da rua n 25, bairro">
@@ -92,7 +94,10 @@ const M=[
 ["Bebidas","Coca-Cola Zero lata","350 ml, sem açúcar",6,"🥤",""],
 ["Bebidas","Guaraná Zero lata","350 ml, sem açúcar",6,"🥤",""],
 ["Bebidas","Coca-Cola Zero 2L","Garrafa de 2 litros, sem açúcar",17,"🍾",""],
-["Bebidas","Guaraná Zero 2L","Garrafa de 2 litros, sem açúcar",17,"🍾",""]];
+["Bebidas","Guaraná Zero 2L","Garrafa de 2 litros, sem açúcar",17,"🍾",""],
+["Adicionais","Pão de hambúrguer no dog","Diga nas observações em qual lanche",3,"🌭",""],
+["Adicionais","Pão de dog no lanche","Diga nas observações em qual lanche",3,"🍔",""]];
+const TROCAS=[["tdog","Pão de hambúrguer no dog"],["thamb","Pão de dog no lanche"]];
 const q={};let cat="Todos",esg={};
 const $=i=>document.getElementById(i),R=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const row=i=>{const[,n,d,p,e,f]=M[i];return `<div class="it" data-n="${i}" style="user-select:none;-webkit-user-select:none;touch-action:manipulation;${esg[n]?"opacity:.55":""}"><div class="ft">${f?`<img src="${f}" alt="">`:e}</div><div class="i"><h3>${n}</h3><small>${d}</small><span class="p">${R(p)}</span></div><div class="q">${esg[n]?"<b>Esgotado</b>":(q[i]?`<button data-i="${i}" data-d="-1" aria-label="Tirar ${n}">−</button><b>${q[i]}</b>`:"")+`<button data-i="${i}" data-d="1" aria-label="Adicionar ${n}">+</button>`}</div></div>`};
@@ -110,8 +115,9 @@ $("end").addEventListener("input",()=>{clearTimeout(espera);espera=setTimeout(co
 $("end").addEventListener("change",conferir);
 const ok=()=>{const v=sel().length&&$("nome").value.trim()&&$("end").value.trim();$("er").textContent=v?"":"Escolha um item e preencha nome e endereço.";return !!v&&ruaOk()};
 function draw(){
-$("cats").innerHTML=["Todos",...new Set(M.map(x=>x[0]))].map(c=>`<button class="${c==cat?"on":""}" data-c="${c}">${c}</button>`).join("");
-$("list").innerHTML=M.map((x,i)=>cat=="Todos"?(i&&M[i-1][0]==x[0]?"":`<h2 style="margin-top:18px">${x[0]}</h2>`)+row(i):x[0]==cat?row(i):"").join("");
+for(const[id,n]of TROCAS){const k=M.findIndex(x=>x[1]==n),tem=sel().some(i=>id=="tdog"?M[i][0].includes("Dog"):M[i][0]=="Lanches");if(!tem)q[k]=0;$(id).parentElement.hidden=!tem;$(id).value=q[k]||0}
+$("cats").innerHTML=["Todos",...new Set(M.map(x=>x[0]))].filter(c=>c!="Adicionais").map(c=>`<button class="${c==cat?"on":""}" data-c="${c}">${c}</button>`).join("");
+$("list").innerHTML=M.map((x,i)=>x[0]=="Adicionais"?"":cat=="Todos"?(i&&M[i-1][0]==x[0]?"":`<h2 style="margin-top:18px">${x[0]}</h2>`)+row(i):x[0]==cat?row(i):"").join("");
 $("cart").innerHTML=sel().map(row).join("")||"<p>Sacola vazia. Volte e escolha um lanche.</p>";
 $("tot").innerHTML=$("zona").value?`<p>Entrega: ${R(taxa())}<br><b class="p">Total: ${R(sum()+taxa())}</b></p>`:`<p>Escolha onde é a entrega para ver o total.<br><b class="p">Lanches: ${R(sum())}</b></p>`;
 const n=sel().reduce((s,i)=>s+q[i],0);
@@ -122,6 +128,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
 if(b.dataset.c){cat=b.dataset.c;draw()}
 if(b.dataset.i){const i=b.dataset.i;q[i]=Math.max(0,(q[i]||0)+ +b.dataset.d);draw()}});
 $("open").onclick=()=>tela(true);$("back").onclick=()=>tela(false);
+for(const[id,n]of TROCAS)$(id).onchange=e=>{q[M.findIndex(x=>x[1]==n)]=Number(e.target.value);draw()};
 const reduz=f=>new Promise((res,rej)=>{if(f.type=="application/pdf"){if(f.size>1e6)return rej("PDF muito grande. Mande uma foto do comprovante.");const l=new FileReader();l.onload=()=>res(l.result);l.onerror=()=>rej("Não foi possível ler o arquivo.");return l.readAsDataURL(f)}
 const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,1200/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",.75))};i.onerror=()=>rej("Não foi possível abrir a foto.");i.src=u});
 const limite=(ms,p)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r("A internet demorou demais. Confira no painel se o pedido chegou antes de tentar de novo."),ms))]);

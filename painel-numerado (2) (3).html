@@ -1,0 +1,70 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pedidos Betesda</title>
+<style>:root{color-scheme:light dark}body{font:18px system-ui,sans-serif;max-width:520px;margin:auto;padding:16px}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0}article{border:2px solid #e8590c;border-radius:14px;padding:14px;margin:12px 0}p{white-space:pre-line;margin:6px 0}img{max-width:100%}#alarme{position:fixed;inset:0;z-index:9;background:#c92a2af2;color:#fff;display:flex;flex-direction:column;justify-content:center;padding:24px}#alarme div{white-space:pre-line;overflow:auto;font-size:24px;font-weight:700;background:#fff;color:#000;border-radius:18px;padding:18px;animation:cai .9s cubic-bezier(.3,1.5,.5,1)}#alarme button{background:#2b8a3e;color:#fff;border:0;border-radius:14px;font-size:26px;padding:22px;margin-top:16px;flex:none}@keyframes cai{from{transform:translateY(-100vh) rotate(-8deg)}}</style></head><body>
+<h1>Pedidos (numerados)</h1>
+<div id="login"><input id="em" type="email" placeholder="Seu e-mail"><input id="se" type="password" placeholder="Senha"><button id="entrar">Entrar</button></div>
+<button id="loja" hidden></button>
+<button id="somb" hidden>🔔 Toque aqui para ligar o som do alarme</button><button id="ouvir">🔊 Ouvir alarme</button><p id="st"></p><button id="sair" hidden>Sair e entrar de novo</button><main id="lista"></main>
+<footer id="hoje"></footer>
+<script>
+const DB="https://betesda-delivery-default-rtdb.firebaseio.com";      // o mesmo endereço do app
+const KEY="AIzaSyCU799QbqDMq-e-bA4Y03tbvxDg_agHBRg";     // chave de API da Web (configurações do projeto no Firebase)
+const $=i=>document.getElementById(i);
+let token="",validade=0,ref="",vistos=null,som;
+try{ref=localStorage.getItem("ref")||""}catch(e){}
+async function post(url,body){const r=await fetch(url+"?key="+KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(!r.ok){const x=await r.json().catch(()=>({}));throw (x.error&&x.error.message)||r.status}return r.json()}
+function guarda(t,f,s){token=t;ref=f;validade=Date.now()+(s-60)*1000;try{localStorage.setItem("ref",f)}catch(e){}}
+async function renova(){if(Date.now()<validade)return;const d=await post("https://securetoken.googleapis.com/v1/token",{grant_type:"refresh_token",refresh_token:ref});guarda(d.id_token,d.refresh_token,d.expires_in)}
+const el=(tag,txt,pai)=>{const e=document.createElement(tag);e.textContent=txt;pai.appendChild(e);return e};
+const valor=t=>Number(String(t).replace(/[^0-9,]/g,"").replace(",","."))||0;
+const FAIXAS={"Dentro da cidade":2,"Bairros":7,"Chácaras":3};
+const taxaDe=p=>{if(typeof p.taxa=="number")return p.taxa;const z=Object.keys(FAIXAS).find(z=>String(p.rua).includes("("+z+")"));return z?FAIXAS[z]:5};
+function resumo(lista){const dia=new Date().toDateString(),h=lista.filter(p=>new Date(p.hora).toDateString()==dia),moto=h.reduce((s,p)=>s+taxaDe(p),0),loja=h.reduce((s,p)=>s+valor(p.total),0)-moto,R=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const b=$("hoje");b.textContent="";const a=el("article","",b);el("h2","Resumo de hoje ("+h.length+" pedidos)",a);el("p","🛵 Motoboy (taxas): "+R(moto),a);el("p","🏪 Total de hoje (sem as taxas): "+R(loja),a)}
+const abertos={},toques={},cancelar={};let maior="";
+function botaoCancelar(id,a){const b=el("button","Cancelar este pedido (por erro)",a);b.style.cssText="background:#c92a2a;color:#fff;border:0;border-radius:8px";b.onclick=async()=>{b.disabled=true;try{await renova();const r=await fetch(`${DB}/pedidos/${id}.json?auth=${token}`,{method:"DELETE"});if(!r.ok)throw r.status;delete cancelar[id];a.remove();$("hoje").textContent=""}catch(e){b.disabled=false;b.textContent="Não foi possível cancelar. Toque para tentar de novo."}}}
+function conta(id,a,ev){if(cancelar[id]||ev.target.closest("button,a"))return;const t=toques[id],agora=Date.now();toques[id]={n:t&&agora-t.h<2000?t.n+1:1,h:agora};if(toques[id].n>=5){cancelar[id]=true;botaoCancelar(id,a)}}
+async function comprovante(id){const r=await fetch(`${DB}/comprovantes/${id}.json?auth=${token}`);const d=await r.json();if(!r.ok||!/^data:(image\/|application\/pdf)/.test(d))throw 0;return d}
+function mostra(d,box){box.textContent="";if(d.startsWith("data:image/"))el("img","",box).src=d;else{const a=el("a","Baixar comprovante (PDF)",box);a.href=d;a.download="comprovante.pdf"}}
+function texto(p){return ["Pedido nº "+p.num,new Date(p.hora).toLocaleString("pt-BR"),p.nome?"👤 "+p.nome:"",p.tel||p.telefone?"📞 "+(p.tel||p.telefone):"","📍 "+p.rua,"🍔 "+p.itens,p.obs?"Obs: "+p.obs:"","💰 "+p.pag+" · "+p.total].filter(Boolean).join("\n")}
+async function copia(t,b){let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement("textarea");a.value=t;a.readOnly=true;document.body.appendChild(a);a.select();try{ok=document.execCommand("copy")}catch(x){}a.remove()}b.textContent=ok?"✅ Pedido copiado":"Não foi possível copiar"}
+let teste=null,ok=null,ultimo="",sirene=null,tom=0;
+try{ok=localStorage.getItem("ok")}catch(e){}
+const salvaOk=v=>{ok=v;try{localStorage.setItem("ok",v)}catch(e){}};
+function wav(amostra){const R=8000,n=R,v=new DataView(new ArrayBuffer(44+n*2)),txt=(o,t)=>[...t].forEach((c,k)=>v.setUint8(o+k,c.charCodeAt(0)));
+txt(0,"RIFF");v.setUint32(4,36+n*2,true);txt(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,R,true);v.setUint32(28,R*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);txt(36,"data");v.setUint32(40,n*2,true);
+for(let k=0;k<n;k++)v.setInt16(44+k*2,amostra(k/R)*32767,true);return URL.createObjectURL(new Blob([v],{type:"audio/wav"}))}
+const al=new Audio(wav(t=>Math.sin(2*Math.PI*((t%.5)<.25?1400:1900)*t)>0?1:-1)),fundo=new Audio(wav(t=>.01*Math.sin(2*Math.PI*30*t)));al.loop=fundo.loop=true;
+function apita(){if(al.paused)al.play().catch(()=>{});if(navigator.vibrate)navigator.vibrate(400)}
+function para(){clearInterval(sirene);sirene=null;if(!teste)al.pause();if(navigator.vibrate)navigator.vibrate(0);$("alarme")?.remove()}
+function alarme(novos){let t=$("alarme");if(!t){t=el("div","",document.body);t.id="alarme";el("div","",t);const b=el("button","✅ OK, vi o pedido",t);b.onclick=()=>{salvaOk(ultimo);para()}}
+const c=t.firstChild,txt=novos.map(p=>"🛎️ Pedido nº "+p.num+"\n"+p.itens+"\n"+p.total).join("\n\n");if(c.textContent!=txt){c.textContent=txt;c.style.animation="none";void c.offsetWidth;c.style.animation=""}
+if(!sirene){apita();sirene=setInterval(apita,500)}}
+async function busca(){try{await renova();const r=await fetch(`${DB}/pedidos.json?orderBy="$key"&limitToLast=300&auth=${token}`);if(!r.ok)throw 0;const d=await r.json()||{};const ids=Object.keys(d).sort().reverse();
+let n=Math.max(0,...ids.map(i=>d[i].num||0));for(const id of [...ids].reverse())if(!d[id].num){d[id].num=++n;const g=await fetch(`${DB}/pedidos/${id}/num.json?auth=${token}`,{method:"PUT",body:String(n)});if(!g.ok)throw 0}
+
+if(ok===null)salvaOk(ids[0]||"");ultimo=ids[0]||ok;const novos=ids.filter(i=>i>ok);if(novos.length)alarme(novos.map(i=>d[i]));else para();$("lista").textContent="";
+resumo(Object.values(d));
+for(const id of ids.slice(0,30)){const p=d[id],a=el("article","",$("lista"));a.style.userSelect="none";a.onclick=ev=>conta(id,a,ev);el("h2","Pedido nº "+p.num,a).style.margin="0 0 4px";el("small",new Date(p.hora).toLocaleString("pt-BR"),a);if(p.nome)el("p","👤 "+p.nome,a);el("p","📍 "+p.rua,a);el("p","🍔 "+p.itens+(p.obs?"\nObs: "+p.obs:""),a);el("p","💰 "+p.pag+" · "+p.total,a);
+if(p.avaliacao>=1&&p.avaliacao<=5)el("p","Avaliação: "+"★".repeat(p.avaliacao)+"☆".repeat(5-p.avaliacao),a);
+const cp=el("button","📋 Copiar pedido",a);cp.onclick=()=>copia(texto(p),cp);
+if(p.pag=="Pix"){const b=el("button","Ver comprovante",a),box=el("div","",a);if(abertos[id])mostra(abertos[id],box);b.onclick=async()=>{try{abertos[id]=await comprovante(id);mostra(abertos[id],box)}catch(e){box.textContent="Não foi possível abrir."}}}
+if(cancelar[id])botaoCancelar(id,a)}
+$("st").textContent=ids.length?"":"Nenhum pedido ainda.";$("sair").hidden=true}catch(e){$("st").textContent="Sem conexão ou sem permissão. Tentando de novo… (erro: "+((e&&e.message)||e)+")";$("sair").hidden=false}
+setTimeout(busca,10000)}
+$("sair").onclick=()=>{try{localStorage.removeItem("ref")}catch(e){}location.reload()};
+let online=true;
+function pinta(){const b=$("loja");b.hidden=false;b.textContent=online?"🟢 Loja ONLINE (toque para ficar offline)":"🔴 Loja OFFLINE (toque para ficar online)"}
+async function leLoja(){try{const r=await fetch(DB+"/loja.json",{cache:"no-store"});if(r.ok){online=(await r.json())!="offline";pinta()}}catch(e){}}
+$("loja").onclick=async()=>{try{await renova();const r=await fetch(`${DB}/loja.json?auth=${token}`,{method:"PUT",body:JSON.stringify(online?"offline":"online")});if(!r.ok)throw 0;online=!online;pinta()}catch(e){$("loja").textContent="Não foi possível mudar. Confira as Regras do Firebase."}};
+function abre(){leLoja();$("login").hidden=true;$("st").textContent="Carregando…";busca()}
+$("entrar").onclick=async()=>{if(!DB||!KEY){$("st").textContent="Falta configurar o Firebase no arquivo.";return}try{som=new AudioContext()}catch(e){}
+try{const d=await post("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword",{email:$("em").value,password:$("se").value,returnSecureToken:true});guarda(d.idToken,d.refreshToken,d.expiresIn);abre()}catch(e){$("st").textContent="Não foi possível entrar. (erro: "+((e&&e.message)||e)+")"}};
+document.addEventListener("click",()=>{try{som=som||new AudioContext();som.resume()}catch(e){}});
+setInterval(()=>{$("somb").hidden=!$("login").hidden||!fundo.paused},1000);
+const acorda=()=>navigator.wakeLock?.request("screen").catch(()=>{});
+document.addEventListener("click",acorda);document.addEventListener("visibilitychange",()=>{if(!document.hidden)acorda()});
+document.addEventListener("click",()=>{fundo.play().catch(()=>{})});
+function paraTeste(){clearInterval(teste);teste=null;if(!sirene)al.pause();$("ouvir").textContent="🔊 Ouvir alarme";if(!sirene&&navigator.vibrate)navigator.vibrate(0)}
+$("ouvir").onclick=()=>{if(teste)return paraTeste();try{som=som||new AudioContext()}catch(e){}apita();teste=setInterval(()=>{if(!sirene)apita()},500);$("ouvir").textContent="⏹ Parar o alarme"};
+if(ref&&DB&&KEY)abre();
+</script></body></html>
